@@ -1757,5 +1757,21 @@ public enum ContractVersion {
     //   • No engine behaviour beyond the rank. Footprints stay measured (`residentBytes`); the
     //     engine derives nothing from a quant's bit width.
     //   Additive: one enum case. ⚠️ an exhaustive switch over `Quant` needs it (the 1.60.0 note).
-    public static let current = SemanticVersion(major: 1, minor: 68, patch: 0)
+    // 1.69.0 (2026-11-29, additive, engine-side): the engine announces its GPU work to the
+    //   development fleet's GPU lock (AB-T-0643; the lock and its claim format are AB-D-0307).
+    //   • While a run, a stream or a cold package load is in flight, `MLXServeEngine` keeps one
+    //     announce claim per process in `/Users/Shared/fleet-gpu/announce/`, reference-counted,
+    //     removed when the last one ends. It never creates the folder (absent: nothing written,
+    //     one `stat`), never reads or waits on the exclusive claim, and a failed write never
+    //     fails or delays a run.
+    //   • `MLXServeEngine.init(fleetGPUAnnounce:)` on both initialisers, default `.automatic`;
+    //     `FleetGPUAnnounce` (`.automatic` / `.disabled` / `.directory(url)`, `who`);
+    //     `engine.fleetGPUAnnounce`; `engine.flushFleetGPUAnnounce()`. Environment:
+    //     `MLX_ENGINE_GPU_ANNOUNCE=0` turns `.automatic` off, `FLEET_GPU_DIR` moves the folder.
+    //     `.automatic` is off inside a test runner.
+    //   • Not announced: idle residents, a `prepare` of a resident package, downloads, external
+    //     tenants, live transcription sessions.
+    //   No contract TYPE changes in MLXToolKit and nothing a package adopts: a package built
+    //   against 1.68.0 is unchanged. docs/architecture.md, "Fleet GPU lock".
+    public static let current = SemanticVersion(major: 1, minor: 69, patch: 0)
 }

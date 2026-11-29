@@ -360,6 +360,49 @@ Decision: AB-D-0208.
   groups), while the GPU's stays near 1e-7. Record the lane — GPU with TF32 on or off, or CPU —
   beside every parity number.
 
+## Fleet GPU lock: announcing work in flight (contract 1.69.0, AB-T-0643)
+
+Development sessions on one Mac share one GPU, and a timing or an exact-frame check taken while
+another process draws measures both. The fleet's lock (AB-D-0307) is a folder of claim files,
+`/Users/Shared/fleet-gpu/`, read by `bridge gpu status` and `bridge gpu run`. The engine takes part
+as an **announcer**: it makes its GPU work visible and blocks nobody.
+
+- **What is announced.** A run, a stream, and a cold package load (prewarm and `load()`, whether
+  `prepare` or a run's admission started it). One claim per process,
+  `announce/<pid>.mlx-engine.json`, reference-counted across every engine and every concurrent run
+  in the process: written when the first starts, removed when the last ends, on every exit
+  (return, throw, cancel, preemption). The claim follows the version 1 format: `v`, `kind`
+  `"announce"`, `pid`, `who` `"mlx-engine"`, `since` (Unix seconds, kept while the claim lives),
+  `host`, and a `detail` with the package ids in flight, the process name and the bundle id.
+- **What is not.** Idle residents (weights loaded, nothing running). A `prepare` of a package that
+  is already resident. The download phase of a load, and `materialize`. External tenants
+  (`registerExternalTenant`): the engine knows their bytes, not when they draw, so the host
+  announces those. Live transcription sessions: a session can stay open for an hour of silence,
+  and its per-buffer compute is not visible to the engine (the host announces a session if it
+  matters).
+- **Best-effort.** The engine never creates the folder: without `announce/` it writes nothing, at
+  the cost of one `stat` each time it goes from idle to busy. A failed write (a sandboxed host, a
+  read-only folder) is logged once and never fails or delays a run; the file work happens off the
+  engine actor. The engine never reads, takes or waits on the exclusive claim. A crash needs no
+  clean-up: the claim dies with its pid.
+- **The switch.** `MLXServeEngine(fleetGPUAnnounce:)` takes a `FleetGPUAnnounce`: `.automatic`
+  (the default), `.disabled`, or `.directory(url)` for another lock folder. `.automatic` is also
+  off when the environment has `MLX_ENGINE_GPU_ANNOUNCE=0`, so a host can turn it off for worker
+  processes it starts without rebuilding them, and it follows `FLEET_GPU_DIR` when that is set.
+  A host that announces for its workers (Gaea's scheduler) does not need the switch for
+  correctness: `bridge gpu status` keys a tenant by the process that draws, so the host's claim
+  and the engine's claim from inside the worker show as one tenant.
+- **Test runners stay silent.** Under `.automatic` an engine inside an XCTest or swift-testing
+  process does not announce: mock runs do no GPU work, and every package's offline tests would
+  otherwise show as tenants and turn `gpu_quiet` to `no` for a measurement elsewhere on the Mac. A
+  test that does real GPU work wraps itself in `bridge gpu announce` or `bridge gpu run`.
+- **Sandboxed hosts** cannot write the folder and stay silent, unless a debug build adds the
+  file exception AB-D-0307 names. So `gpu_quiet: yes` means "no announced tenant", not proof.
+- **Reading it from a harness.** The claim is written just after the run starts. A harness that
+  reads `bridge gpu status` right after starting or ending a run calls
+  `engine.flushFleetGPUAnnounce()` first. Between a cold load and the run that follows it the
+  claim can be removed and written again, with a new `since`.
+
 ## The package abstraction
 
 - `PackageManifest` — the registrable blueprint (license, provenance, requirements, specialty,

@@ -407,6 +407,11 @@ public actor MLXServeEngine {
     public private(set) var registrationReplacements: [RegistrationReplacement] = []
     /// `run`s (returned or thrown) since the last `trimEveryRuns` trim.
     private var runsSinceTrim = 0
+    /// Whether this engine announces its GPU work to the development fleet's GPU lock
+    /// (contract 1.69.0). See `FleetGPUAnnounce`.
+    public nonisolated let fleetGPUAnnounce: FleetGPUAnnounce
+    /// The process-wide announce claim this engine counts into, or nil when it does not announce.
+    private nonisolated let gpuAnnouncer: FleetGPUAnnouncer?
     /// Engine-policy pool trims performed so far (`trimEveryRuns` / `trimAfterEvict` / cancel
     /// hygiene). Internal observability: offline tests prove the trim accounting fires through
     /// this counter, because the `clearCache()` itself is best-effort in a process without
@@ -427,7 +432,8 @@ public actor MLXServeEngine {
                 materializer: (any WeightMaterializing)? = nil,
                 hfTokenProvider: (@Sendable () -> String?)? = nil,
                 materializationRetryPolicy: WeightMaterializer.RetryPolicy = .default,
-                diskPrecheckEnabled: Bool = true) {
+                diskPrecheckEnabled: Bool = true,
+                fleetGPUAnnounce: FleetGPUAnnounce = .automatic) {
         self.policy = policy
         self.licenseEnforcement = licenseEnforcement
         self.deviceProfile = device
@@ -452,6 +458,8 @@ public actor MLXServeEngine {
         self.materializer = materializer ?? WeightMaterializer(
             listing: hub, tokenProvider: tokens, retryPolicy: materializationRetryPolicy)
         self.diskPrecheckEnabled = diskPrecheckEnabled
+        self.fleetGPUAnnounce = fleetGPUAnnounce
+        self.gpuAnnouncer = FleetGPUAnnouncer.shared(for: fleetGPUAnnounce)
         // Bound MLX's process-global buffer-recycling pool NOW (before any package loads or
         // runs) so interactive consumers stop ratcheting phys_footprint by GBs per turn
         // (ENGINE-NEEDS N5). `.unmanaged` resolves to nil and leaves the global untouched.
@@ -524,7 +532,8 @@ public actor MLXServeEngine {
                 materializer: (any WeightMaterializing)? = nil,
                 hfTokenProvider: (@Sendable () -> String?)? = nil,
                 materializationRetryPolicy: WeightMaterializer.RetryPolicy = .default,
-                diskPrecheckEnabled: Bool = true) {
+                diskPrecheckEnabled: Bool = true,
+                fleetGPUAnnounce: FleetGPUAnnounce = .automatic) {
         self.init(policy: policy,
                   licenseEnforcement: licenseEnforcement,
                   device: device,
@@ -542,7 +551,15 @@ public actor MLXServeEngine {
                   materializer: materializer,
                   hfTokenProvider: hfTokenProvider,
                   materializationRetryPolicy: materializationRetryPolicy,
-                  diskPrecheckEnabled: diskPrecheckEnabled)
+                  diskPrecheckEnabled: diskPrecheckEnabled,
+                  fleetGPUAnnounce: fleetGPUAnnounce)
+    }
+
+    /// Wait until this engine's fleet GPU announce claim on disk matches its runs in flight. The
+    /// claim is written off the engine actor, so a harness that reads `bridge gpu status` right
+    /// after starting or ending a run calls this first. Returns at once when not announcing.
+    public nonisolated func flushFleetGPUAnnounce() {
+        gpuAnnouncer?.flush()
     }
 
     /// Test hook: point the engine's tickets at an isolated `WiredMemoryManager` (must be set
@@ -1489,10 +1506,12 @@ public actor MLXServeEngine {
             }
         }
         activeRuns[token] = ActiveRun(id: id, task: task, transientBytes: reserve.transient)
+        gpuAnnouncer?.begin(pkg) // fleet GPU lock: a run is in flight (1.69.0)
         unlockAdmission()
 
         defer {
             activeRuns[token] = nil
+            gpuAnnouncer?.end(pkg)
             Task { @MainActor [runProgress] in
                 runProgress.clear(capability, package: pkg)
             }
@@ -1618,10 +1637,12 @@ public actor MLXServeEngine {
                 }
             }
             activeRuns[token] = ActiveRun(id: id, task: task, transientBytes: reserve.transient)
+            gpuAnnouncer?.begin(pkg) // fleet GPU lock: a stream is in flight (1.69.0)
             unlockAdmission()
 
             defer {
                 activeRuns[token] = nil
+                gpuAnnouncer?.end(pkg)
                 Task { @MainActor [runProgress] in
                     runProgress.clear(capability, package: pkg)
                 }
@@ -2803,6 +2824,11 @@ public actor MLXServeEngine {
                 }
             }
 
+            // Fleet GPU lock (1.69.0): a cold load is GPU work in flight (prewarm, `load()`, any
+            // warm-up inside it), whether `prepare` or a run's admission started it. The
+            // download above is not, and a `prepare` of a resident package never reaches here.
+            gpuAnnouncer?.begin(pkg)
+            defer { gpuAnnouncer?.end(pkg) }
             let instance = try entry.registration.makePackage(configuration)
             // Cold-start watchdog mitigation: page the package's declared weight files into the OS cache
             // before load() issues GPU evals, so file-I/O latency never stalls a live Metal command
