@@ -3,7 +3,7 @@
 > ## Status — usable, evolving
 >
 > MLXEngine is **published and consumable**: tagged **v0.85.0** (capability contract **1.69.0**),
-> and already serving **72 published model packages** (92 tracked, incl. WIP + research — see
+> and already serving **71 published model packages** (88 tracked, incl. WIP + research — see
 > [the model registry](docs/model-registry.md)) that back **all 39 of the contract's capabilities**
 > except the newest, **image locate** (`imageLocate`: a picture and a phrase → typed boxes, for MES
 > `image.locate`; mlx-locate-swift serves it through `imageAnalysis` until it adopts the surface),
@@ -20,6 +20,9 @@
 > sound effects, speech emotion, image quality / restore / upscale / colorize / inpaint /
 > relight, **defect detection**, matting & promptable segmentation, **locating things by phrase**, video upscale, frame
 > interpolation, optical flow, character animation, talking-head, mesh rigging, and more.
+> The two package counts are distinct package names in the registry's capability tables: tracked is
+> every name, published is every name with a ✅ Avail row that is not marked DROPPED
+> (`Scripts/status-block-lint.py` checks both).
 > The contract is **additive**: capabilities and conformance levels grow at minor versions, and a
 > breaking change is a major bump with a deprecation window — so **pin a tag** for production use.
 

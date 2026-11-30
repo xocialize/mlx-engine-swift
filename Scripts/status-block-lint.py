@@ -5,20 +5,37 @@ The status block is the first thing a consumer reads, and it goes stale whenever
 lands a capability, a registry row, or a tag — the numbers live in the prose, the truth lives in
 the code, and nothing connects them. This is that connection.
 
-Three assertions, all derived rather than remembered:
+Four assertions, all derived rather than remembered:
 
   1. the capability count matches `Capability`'s cases
   2. the contract version matches `ContractVersion.current`
   3. the quoted tag is the newest tag reachable from HEAD
+  4. the published / tracked package counts match a count of docs/model-registry.md
 
 (3) is the one that pays for the script: a status block quoting a tag that is not the newest
 reachable is either a release whose docs were never refreshed, or a version bump that never got
 tagged. Both have happened; the second was caught a day later by a consuming app rather than at
 the commit that introduced it.
 
-DELIBERATELY NOT CHECKED: the published/tracked package counts. Those live in the registry, which
-carries in-flight rows from other sessions, so a count derived from it would fail on work that is
-merely unfinished rather than wrong. A gate that cries wolf gets disabled.
+(4) was left unchecked until 2026-11-29, on the reasoning that the registry carries in-flight rows
+from other sessions. Unchecked, the two numbers were bumped by hand and came apart (AB-T-0723):
+"tracked" began as the number of table ROWS (it equals the row count at every commit through
+2026-10-07), "published" was recounted by distinct package name on 2026-11-13 while "tracked" was
+only incremented, and from then on both went up by one per new package, so the README said 92
+tracked where the tables held 88 names in 102 rows. The count below is defined so that an
+unfinished row is counted rather than wrong: a WIP or research row is a tracked package by
+definition, and it becomes a published one when its Avail cell turns to the check mark.
+
+  tracked   = distinct package names in the capability tables (every table whose header starts
+              with `Capability`; the Shared foundation table is not one). A package with several
+              rows, or rows in two sections, counts once. A row whose Package cell starts with
+              "(" is a placeholder for a package that has no name yet and is not counted.
+  published = the tracked names with at least one row whose Avail cell starts with the check
+              mark, less any name with a row marked DROPPED in its Home cell (a dropped package
+              keeps its row and its tag as history, and is not served).
+
+A session that adds a row for a NEW package name must therefore bump the README in the same
+change. The failure message gives the numbers to write.
 
 This is a docs gate, not a runtime gate — nothing misbehaves at runtime if the prose drifts. It
 runs on a plain checkout with no Swift toolchain, so it stays cheap enough to be worth keeping.
@@ -40,6 +57,7 @@ README = ROOT / "README.md"
 CAPABILITY = ROOT / "Sources/MLXToolKit/Capability.swift"
 CONTRACT = ROOT / "Sources/MLXToolKit/ContractVersion.swift"
 RELEASE = ROOT / "Sources/MLXToolKit/EngineRelease.swift"
+REGISTRY = ROOT / "docs/model-registry.md"
 
 
 class LintError(Exception):
@@ -98,6 +116,56 @@ def release_constant() -> str:
         raise LintError("could not read `MLXEngineRelease.version` — did EngineRelease.swift move or "
                         "change shape?")
     return m.group(1)
+
+
+def registry_counts(text: str | None = None) -> tuple[int, int]:
+    """(published, tracked) by the definition in the module docstring."""
+    if text is None:
+        text = REGISTRY.read_text()
+    columns: dict[str, int] | None = None
+    names: dict[str, list[tuple[str, str]]] = {}
+    tables = 0
+    for number, line in enumerate(text.splitlines(), 1):
+        if not line.startswith("|"):
+            # A heading ends the table. A blank line does not have to: one row's trailing HTML
+            # comment runs over several lines, and the rows after it still belong to the table.
+            if line.startswith("#"):
+                columns = None
+            continue
+        # Only the leading cells are read. A row's trailing HTML comment may contain anything.
+        cells = [c.strip() for c in line.split("|")[1:]]
+        if cells and cells[0] == "Capability":
+            try:
+                columns = {key: cells.index(key) for key in ("Package", "Home", "Avail")}
+            except ValueError as exc:
+                raise LintError(f"docs/model-registry.md:{number}: a capability table's header "
+                                "has no Package, Home or Avail column") from exc
+            tables += 1
+            continue
+        if cells and cells[0] == "Package":   # the Shared foundation table
+            columns = None
+            continue
+        if columns is None or (cells and set(cells[0]) <= set("-: ")):
+            continue
+        if len(cells) <= max(columns.values()):
+            raise LintError(f"docs/model-registry.md:{number}: a table row has fewer cells than "
+                            "its header")
+        package = cells[columns["Package"]]
+        if package.startswith("("):
+            continue
+        m = re.match(r"\*{0,2}([A-Za-z0-9][A-Za-z0-9._-]*)", package)
+        if not m:
+            raise LintError(f"docs/model-registry.md:{number}: could not read a package name "
+                            f"from `{package[:60]}`")
+        names.setdefault(m.group(1), []).append(
+            (cells[columns["Home"]], cells[columns["Avail"]]))
+    if tables < 4 or not names:
+        raise LintError(f"found {tables} capability tables and {len(names)} package names in "
+                        "docs/model-registry.md: the parser is wrong, not the registry")
+    published = [name for name, rows in names.items()
+                 if any(avail.startswith("\u2705") for _, avail in rows)
+                 and not any("DROPPED" in home for home, _ in rows)]
+    return len(published), len(names)
 
 
 def status_block() -> str:
@@ -173,6 +241,19 @@ def main() -> int:
                 f"pushed.\n"
                 f"      If {actual_tag} is, the status block was not refreshed with it.")
 
+        m = re.search(r"\*\*(\d+) published model packages\*\* \((\d+) tracked", block)
+        if not m:
+            raise LintError("status block no longer says \"**N published model packages** (M "
+                            "tracked\" — update this script alongside the wording")
+        claimed_counts = (int(m.group(1)), int(m.group(2)))
+        actual_counts = registry_counts()
+        if claimed_counts != actual_counts:
+            failures.append(
+                f"package counts: README says {claimed_counts[0]} published ({claimed_counts[1]} "
+                f"tracked), docs/model-registry.md counts {actual_counts[0]} published "
+                f"({actual_counts[1]} tracked).\n"
+                f"      Counted by distinct package name; see this script's docstring.")
+
         constant = release_constant()
         if claimed_tag != "v" + constant:
             failures.append(
@@ -191,7 +272,7 @@ def main() -> int:
         return 1
 
     print(f"status-block-lint: ok — {actual_caps} capabilities, contract {actual_contract}, "
-          f"tag {actual_tag}")
+          f"tag {actual_tag}, {actual_counts[0]} published / {actual_counts[1]} tracked packages")
     return 0
 
 

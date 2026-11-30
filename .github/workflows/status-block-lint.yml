@@ -9,10 +9,12 @@ name: status-block-lint
 # them — so drift was found by a human noticing, or by a consuming app failing a day later. This
 # is a missing check, not a missing memory, and the fix belongs in CI rather than in discipline.
 #
-# It asserts three things, all derived rather than remembered:
+# It asserts four things, all derived rather than remembered:
 #   1. the capability count matches `Capability`'s cases
 #   2. the contract version matches `ContractVersion.current`
 #   3. the quoted tag is the newest tag reachable from HEAD
+#   4. the published / tracked package counts match a count of docs/model-registry.md
+#      (distinct package names; the definition is in the script's docstring)
 #
 # (3) is the one that pays for the job: a block quoting a tag that is not the newest reachable is
 # either a release whose docs were never refreshed, or a version bump that never got tagged.
