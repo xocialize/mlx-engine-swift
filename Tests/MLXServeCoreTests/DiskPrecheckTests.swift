@@ -85,7 +85,11 @@ private struct NoopMaterializer: WeightMaterializing {
     let preview = try #require(await engine.materializationPreview(.llm))
     #expect(preview.sources.map(\.role) == ["main"])
     #expect(preview.totalBytes == 4_096)
-    #expect(preview.fits == true)
+    // Against the reading the preview reports, not against `true`: the store volume is the
+    // machine's, and a CI runner once answered with less than 4,096 bytes free (AB-T-0727).
+    let free = try #require(preview.freeBytes, "the store volume should report free space")
+    #expect(preview.fits == (4_096 <= free),
+            "fits disagrees with the reported free space (\(free) bytes)")
 }
 
 @Test func previewIsNilForAPackageThatDeclaresNoSources() async throws {

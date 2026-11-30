@@ -51,9 +51,27 @@ final class MaterializationPreviewTests: XCTestCase {
 
         XCTAssertEqual(preview.sources.map(\.expectedBytes), [1_000, 500])
         XCTAssertEqual(preview.totalBytes, 1_500)
-        XCTAssertNotNil(preview.freeBytes, "temp dir volume should report free space")
-        XCTAssertEqual(preview.fits, true)
+        // `fits` is checked against the reading the preview itself reports, never against `true`:
+        // the volume is the machine's, and a CI runner once answered with less than 1,500 bytes
+        // free (AB-T-0727). The comparison itself is pinned by `testFitsComparesTheTotal…` below.
+        let free = try XCTUnwrap(preview.freeBytes, "temp dir volume should report free space")
+        XCTAssertEqual(preview.fits, 1_500 <= free,
+                       "fits disagrees with the reported free space (\(free) bytes)")
         XCTAssertFalse(preview.isSatisfied)
+    }
+
+    func testFitsComparesTheTotalWithTheReportedFreeSpace() {
+        // No volume is read here, so both directions are deterministic on any machine.
+        func preview(total: UInt64?, free: UInt64?) -> MaterializationPreview {
+            MaterializationPreview(sources: [.init(role: "main", repo: "org/model", expectedBytes: total)],
+                                   totalBytes: total, freeBytes: free)
+        }
+        XCTAssertEqual(preview(total: 1_500, free: 4_096).fits, true)
+        XCTAssertEqual(preview(total: 1_500, free: 1_500).fits, true, "an exact fit fits")
+        XCTAssertEqual(preview(total: 1_500, free: 1_499).fits, false)
+        XCTAssertEqual(preview(total: 1_500, free: 0).fits, false)
+        XCTAssertNil(preview(total: nil, free: 4_096).fits, "an unknown total is unknown, not a refusal")
+        XCTAssertNil(preview(total: 1_500, free: nil).fits, "an unknown volume is unknown, not a refusal")
     }
 
     func testUnreachableHubDegradesToUnknownRatherThanZero() async {
