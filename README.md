@@ -2,12 +2,13 @@
 
 > ## Status — usable, evolving
 >
-> MLXEngine is **published and consumable**: tagged **v0.85.0** (capability contract **1.69.0**),
+> MLXEngine is **published and consumable**: tagged **v0.86.0** (capability contract **1.70.0**),
 > and already serving **71 published model packages** (88 tracked, incl. WIP + research — see
-> [the model registry](docs/model-registry.md)) that back **all 39 of the contract's capabilities**
-> except the newest, **image locate** (`imageLocate`: a picture and a phrase → typed boxes, for MES
-> `image.locate`; mlx-locate-swift serves it through `imageAnalysis` until it adopts the surface),
-> with **character parts** (`characterPart`: a picture or point cloud and a body → a rigged,
+> [the model registry](docs/model-registry.md)) that back **all 40 of the contract's capabilities**
+> except the newest, **image vectorize** (`imageVectorize`: a picture → an SVG document, flagged
+> `wellFormed` / `truncated`; unlimited-svg-swift is in flight at mlx-think),
+> with **image locate** (`imageLocate`: a picture and a phrase → typed boxes, for MES
+> `image.locate`; mlx-locate-swift v0.3.0), with **character parts** (`characterPart`: a picture or point cloud and a body → a rigged,
 > fitted part; hair first, HairDeck published),
 > including **music (lyrics-to-song)**, with two published packages (ACE-Step 1.5, YuE2-3B) and
 > MiniMax Music 3 in flight —
