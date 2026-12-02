@@ -2534,6 +2534,23 @@ public actor MLXServeEngine {
             }
         }
 
+        // imageVectorize (contract 1.70.0, AB-A-0367): the declaration is required. A cap above the
+        // surface's maxTokens is refused rather than silently cut, and a temperature above 0 on a
+        // greedy-only surface is refused rather than ignored (the caller asked for variety it would
+        // not get). A seed on an unseeded surface is ignored. A truncated or ill-formed SVG is the
+        // package's flagged result, never an engine error.
+        if let vectorize = request as? ImageVectorizeRequest {
+            guard let declared = surface.imageVectorizeControls else {
+                throw PackageError.unsupportedRequestFeature(
+                    "imageVectorize — \(id) declares no ImageVectorizeControls "
+                        + "(ToolDescriptor.imageVectorizeControls); build the surface with "
+                        + "ImageVectorizeContract.descriptor(controls:)")
+            }
+            if let reason = declared.refusal(for: vectorize) {
+                throw PackageError.unsupportedRequestFeature("\(reason) [\(id)]")
+            }
+        }
+
         // imageTo3D cameras and frame (contract 1.64.0, AB-A-0284): declaration-gated, unlike
         // `additionalViews`. An ignored field of view reconstructs the subject at the wrong scale and
         // depth, ignored poses back-project the views into the wrong places, and an ignored `.world`

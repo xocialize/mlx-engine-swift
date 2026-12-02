@@ -177,6 +177,14 @@ final class CancellationCadenceConformanceTests: XCTestCase {
             by: mockManifest(capability: .imageRestore)))
     }
 
+    /// Contract 1.70.0 (AB-A-0367): an SVG document can loop to its token cap (30k tokens, ~140 s),
+    /// so a vectorize provider declares a cadence; a single-image answer still does not.
+    func testImageVectorizeIsLongRunAndImageAnalysisIsNot() {
+        XCTAssertTrue(CancellationConformance.longRunCapabilities.contains(.imageVectorize))
+        XCTAssertTrue(CancellationConformance.longRunImplied(by: mockManifest(capability: .imageVectorize)))
+        XCTAssertFalse(CancellationConformance.longRunImplied(by: mockManifest(capability: .imageAnalysis)))
+    }
+
     func testLongRunPackageWithCadencePasses() {
         let report = CancellationConformance.checkCadence(
             manifest: mockManifest(capability: .textToVideo),

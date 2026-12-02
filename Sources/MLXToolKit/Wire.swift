@@ -223,6 +223,7 @@ public enum CapabilityWire {
         case .music: MusicRequest.self
         case .characterPart: CharacterPartRequest.self
         case .imageLocate: ImageLocateRequest.self
+        case .imageVectorize: ImageVectorizeRequest.self
         }
     }
 
@@ -268,6 +269,7 @@ public enum CapabilityWire {
         case .music: MusicResponse.self
         case .characterPart: CharacterPartResponse.self
         case .imageLocate: ImageLocateResponse.self
+        case .imageVectorize: ImageVectorizeResponse.self
         }
     }
 

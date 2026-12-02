@@ -151,6 +151,23 @@ failure *class* rather than the known mechanism — statistic drift, live `Dropo
 training-mode-sensitive not yet met — and is what would have caught BiRefNet without anyone knowing
 `BatchNorm` was the mechanism.
 
+**C2 / C5 on `imageVectorize`** (added 2026-12-01, contract 1.70.0, AB-A-0367). A package that draws
+a raster picture as an SVG document registers under `imageVectorize`, not `imageAnalysis` with the SVG
+in the answer text: the document is `ImageVectorizeResponse.svg` (`image/svg+xml`), and the cap, the
+sampling temperature and the seed are `ImageVectorizeRequest.maxTokens` / `.temperature` / `.seed` —
+putting any of them in `metaData` fails C5. There is no prompt. The surface is built with
+`ImageVectorizeContract.descriptor(controls:)`; the declaration (`maxTokens`, `defaultMaxTokens`,
+`sampling`, `seeded`) is required, and a manifest test asserts `declarationProblems` is empty. The
+engine refuses, before admission, a surface with no declaration, a cap below 1 or above `maxTokens`
+(never silently cut), a negative or non-finite temperature, and a temperature above 0 on a surface
+that does not sample; a seed on an unseeded surface is ignored. **An ill-formed or truncated document
+is a success, flagged** — the package must not throw on a missing `</svg>`: `truncated` says the model
+did not finish (the cap or the package's own loop guard), and `wellFormed` is the contract's own check
+(build the response with `ImageVectorizeResponse.checked(svg:truncated:tokenCount:)`). C2 for a result
+is `ImageVectorizeControls.responseProblems(_:for:)` empty: `tokenCount` within the cap that applied,
+`wellFormed` agreeing with `isWellFormedSVG`. `imageVectorize` is a long-run capability
+(`CancellationConformance.longRunCapabilities`), so the package declares a checkpoint cadence.
+
 **C2 / C5 on `imageLocate`** (added 2026-11-15, contract 1.66.0, AB-A-0295). A package that finds
 where the things a phrase names are in a picture registers under `imageLocate`, not `imageAnalysis`
 with boxes as JSON in the answer text: the boxes are `ImageLocateResponse.boxes` (`ImageLocateBox`,

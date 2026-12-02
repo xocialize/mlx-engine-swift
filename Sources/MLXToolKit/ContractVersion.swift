@@ -1773,5 +1773,39 @@ public enum ContractVersion {
     //     tenants, live transcription sessions.
     //   No contract TYPE changes in MLXToolKit and nothing a package adopts: a package built
     //   against 1.68.0 is unchanged. docs/architecture.md, "Fleet GPU lock".
-    public static let current = SemanticVersion(major: 1, minor: 69, patch: 0)
+    // 1.70.0 (2026-12-01, additive): THE imageVectorize CAPABILITY, closing AB-A-0367 (mlx-think,
+    //   for `unlimited-svg-swift`, baidu/Unlimited-SVG, a DeepSeek-OCR fine-tune). A raster picture →
+    //   an SVG document. The interim carrier was `imageAnalysis` mode `vectorize` with the SVG in
+    //   `text`: a prompt the model ignores (its prompt is fixed by training), no truncation flag, the
+    //   cap / temperature / seed in `metaData` (C5), and — because the engine routes a capability to
+    //   its default backer without reading `supportedModes` — SVG for "describe this image" on a host
+    //   that registered it first.
+    //   • `Capability.imageVectorize` → `CanonicalOutput.structuredText` (ImageVectorize.swift; the
+    //     SVG's media type is `ImageVectorizeResponse.mediaType`, `image/svg+xml`; no new
+    //     CanonicalOutput case). `ImageVectorizeRequest {image, maxTokens?, temperature?, seed?,
+    //     mode?, metaData}` — NO prompt (`shapeProblem`: maxTokens < 1, a negative or non-finite
+    //     temperature) → `ImageVectorizeResponse {svg, wellFormed, truncated, tokenCount}`. An
+    //     ILL-FORMED OR TRUNCATED DOCUMENT IS RETURNED FLAGGED, never thrown. `truncated` = the model
+    //     did not finish (the cap, or a package's own loop guard). `wellFormed` = parses as XML with an
+    //     `<svg>` root, computed by the contract's own `isWellFormedSVG` (`checked(svg:truncated:
+    //     tokenCount:)` builds a response with it).
+    //   • `ImageVectorizeControls {maxTokens, defaultMaxTokens, sampling, seeded}` as
+    //     `SurfaceControls.imageVectorize` (`imageVectorizeControls`), REQUIRED. `defaultMaxTokens` is
+    //     declared apart from the limit so a model that loops does not give every caller its largest
+    //     cap. `declarationProblems` (limit ≥ 1, default in 1…limit, seeded ⇒ sampling);
+    //     `effectiveMaxTokens(for:)`; `refusal(for:)`; `responseProblems(_:for:)` is the C2 check of a
+    //     result (tokenCount within the cap that applied, `wellFormed` agreeing with the check).
+    //     `ImageVectorizeContract.descriptor(controls:)` advertises temperature only when sampling and
+    //     seed only when seeded.
+    //   • Engine-enforced in `checkDeclaredControls` before admission: a surface with no declaration,
+    //     a malformed request, maxTokens above the limit (never silently cut), a temperature above 0
+    //     on a greedy-only surface (refused, not ignored). A seed on an unseeded surface is ignored.
+    //   • `imageVectorize` IS in `CancellationConformance.longRunCapabilities`: the document is the
+    //     long part (Unlimited-SVG looped a network diagram to 30k tokens, ~140 s), so a provider
+    //     declares a checkpoint cadence.
+    //   • Not changed: `imageAnalysis` routing still ignores `supportedModes` (a behaviour change, kept
+    //     out of an additive release; a vectorizer leaving imageAnalysis removes the case that hurt).
+    //   Additive. ⚠️ exhaustive switches over `Capability` and `SurfaceControls` need the new case
+    //     (C12).
+    public static let current = SemanticVersion(major: 1, minor: 70, patch: 0)
 }

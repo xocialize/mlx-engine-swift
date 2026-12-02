@@ -218,6 +218,19 @@ public enum Capability: String, Codable, Sendable, CaseIterable, Hashable {
     /// `promptSegment` — that takes the place (points / a box) as INPUT and returns a mask; this
     /// FINDS the place from words and returns a box a client can pass on.)
     case imageLocate
+    /// **Image vectorize** — a raster picture → an SVG document that draws it
+    /// (`ImageVectorizeResponse.svg`, media type `image/svg+xml`; `CanonicalOutput.structuredText`),
+    /// with whether it parses (`wellFormed`) and whether the model finished it (`truncated`). An
+    /// ill-formed or truncated document is RETURNED FLAGGED, never thrown. No prompt: the model's
+    /// instruction is fixed by training. The token cap, its default and whether the surface samples
+    /// are a PACKAGE DECLARATION (`ImageVectorizeControls`, required). Contract 1.70.0; introduced for
+    /// `unlimited-svg-swift` (baidu/Unlimited-SVG, mlx-think, AB-A-0367).
+    ///
+    /// (Distinct from `imageAnalysis` — that answers a prompt in free text; SVG in that text has no
+    /// truncation flag, its levers ride `metaData` (C5), and a vectorizer registered first there
+    /// answers every imageAnalysis request with SVG. Distinct from `textToImage` / `imageEdit` — those
+    /// return pixels.)
+    case imageVectorize
 }
 
 /// The fixed output artifact kind for a capability. Not negotiable per package (C2).
@@ -283,6 +296,7 @@ extension Capability {
         case .music: return .audio
         case .characterPart: return .mesh
         case .imageLocate: return .structuredText
+        case .imageVectorize: return .structuredText
         }
     }
 }

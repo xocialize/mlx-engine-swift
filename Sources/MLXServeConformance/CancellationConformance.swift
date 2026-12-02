@@ -182,6 +182,10 @@ public enum CancellationConformance {
         // was never exercised rather than deliberate. imageAnalysis stays out: a single image is
         // one short prefill plus a short generation.
         .videoAnalysis,
+        // imageVectorize writes a whole SVG document token by token and can loop to its cap:
+        // Unlimited-SVG ran a network diagram to 30k tokens (~140 s at ~210 tok/s) (contract 1.70.0,
+        // AB-A-0367). Unlike imageAnalysis, the generation is the long part.
+        .imageVectorize,
     ]
 
     /// Declared transient peak at or above this implies a long run regardless of capability
