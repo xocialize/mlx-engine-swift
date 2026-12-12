@@ -127,7 +127,9 @@ final class ImageTo3DCameraContractTests: XCTestCase {
     }
 
     func testDeclarationProblems() {
-        XCTAssertEqual(ImageTo3DControls(features: []).declarationProblems, ["no camera features are declared"])
+        // 1.71.0: "nothing declared" now means no camera features, no guide mesh and no output frames.
+        XCTAssertEqual(ImageTo3DControls(features: []).declarationProblems,
+                       ["nothing is declared — no camera features, no guide mesh, no output frames"])
         XCTAssertTrue(ImageTo3DControls(features: [.worldFrame]).declarationProblems
             .contains { $0.hasPrefix("worldFrame is declared without pose") })
         XCTAssertTrue(ImageTo3DControls(features: [.pose], fovXDegreesRange: 1...90).declarationProblems

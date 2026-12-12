@@ -212,6 +212,21 @@ names that frame. Selecting a projection-conditioned variant of an existing mode
 PackageID lane with its own manifest and footprint — not a `Mode` (C4: modes on imageTo3D are
 resolution tiers).
 
+**C2 / C5 on the `imageTo3D` guide mesh** (added 2026-12-12, contract 1.71.0, AB-A-0403). A package that
+REFINES a rough mesh guided by the image (Direct3D-V3 first) reads `ImageTo3DRequest.guideMesh` —
+`ImageTo3DGuideMesh {mesh, frame}`, the frame always given — and declares
+`ImageTo3DControls.guideMesh = ImageTo3DGuideMeshSupport(frames:required:)`: the frames it takes the
+mesh in (normally `[.yUpFront]`: glTF Y-up, right-handed, subject front toward +Z, scale and centre
+unspecified) and whether it needs one. A guide mesh or its frame in `metaData` fails C5. A refiner never
+re-orients a guide mesh by guess: rotation is the one thing it cannot recover. A guide-only refiner
+declares no camera features and `declarationProblems` is still empty. A package that can return a shared
+frame on request (TRELLIS.2 with `.yUpFront`) declares it in `outputFrames` and reads `request.frame` —
+not a configuration flag or a `metaData` key. The engine refuses, before admission, a guide mesh on a
+surface that declares none, a guide mesh in a frame the surface does not take, a request with no guide
+mesh on a surface that declares it required, and a shared `frame` not in `outputFrames`. C2: a surface
+that returns a shared frame reports it in `ImageTo3DResponse.frame`, and a refiner reports the frame its
+refined mesh is in.
+
 **C2 / C5 on `characterPart`** (added 2026-11-13, contract 1.63.0, AB-A-0277). A package that makes a
 body-fitted part of a character (hair, a garment, an accessory) registers under `characterPart`, not
 `imageTo3D` with a specialty: the box the part is read from and the body it goes on are typed fields

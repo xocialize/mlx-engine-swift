@@ -21,7 +21,7 @@ public struct ParameterSchema: Sendable, Codable, Equatable {
         case object
         case array
         /// A 3D mesh input (GLB bytes). First used by `meshRig` (contract 1.19.0) — the first
-        /// capability whose INPUT is a mesh (`imageTo3D` only OUTPUTs one, from an image input).
+        /// capability whose INPUT is a mesh. `imageTo3D` takes one as its guide mesh since 1.71.0.
         case mesh
         /// A point-cloud input (PLY bytes, `PointCloud`). First used by `characterPart` (contract
         /// 1.63.0).
@@ -424,7 +424,8 @@ extension ToolDescriptor {
     }
 
     /// The `imageTo3D` control declaration, or nil when this surface declares none (contract 1.64.0).
-    /// `ImageTo3DRequest.cameras` and a non-front `frame` are admitted only for what it declares
+    /// `ImageTo3DRequest.cameras`, a non-front `frame` and (1.71.0) a `guideMesh` are admitted only for
+    /// what it declares, and a guide mesh it declares required must be given
     /// (`ImageTo3DControls.refusal(for:declared:)`).
     public var imageTo3DControls: ImageTo3DControls? {
         if case .imageTo3D(let declared) = controls { return declared }

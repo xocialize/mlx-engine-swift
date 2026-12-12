@@ -1807,5 +1807,43 @@ public enum ContractVersion {
     //     out of an additive release; a vectorizer leaving imageAnalysis removes the case that hurt).
     //   Additive. ⚠️ exhaustive switches over `Capability` and `SurfaceControls` need the new case
     //     (C12).
-    public static let current = SemanticVersion(major: 1, minor: 70, patch: 0)
+    // 1.71.0 (2026-12-12, additive): A GUIDE MESH ON imageTo3D AND A SHARED OBJECT FRAME, closing
+    //   AB-A-0403 (mlx-3d, Direct3D-V3 / AB-T-0756; operator decision AB-D-0323: a field on imageTo3D,
+    //   not a new capability, and TRELLIS.2 not bundled — the app chains two imageTo3D calls).
+    //   Direct3D-V3 (DreamTech, MIT) is a sparse-SDF REFINER: an image AND a rough mesh → a detailed
+    //   mesh. Rotation is the one thing it cannot recover: in mlx-3d's oracle (D1) a dress fed in at the
+    //   wrong yaw came back with the front lacing on both sides, and no error.
+    //   • `ImageTo3DRequest.guideMesh: ImageTo3DGuideMesh?` — `{mesh: Mesh, frame: ImageTo3DFrame}`,
+    //     the frame NON-OPTIONAL with no default (never guessed). `shapeProblem` adds: an empty mesh, a
+    //     guide in `.front` (each package's own frame — a refiner cannot know its axes), a guide in
+    //     `.world` without posed views.
+    //   • `ImageTo3DFrame.yUpFront` ("yUpFront") — a SHARED object frame defined by its axes alone:
+    //     glTF Y-up, right-handed, the subject's front toward +Z; scale and centre unspecified (the
+    //     consumer normalises). `ImageTo3DFrame.shared` / `isShared`. `.front` is unchanged
+    //     (package-own); `.world` is unchanged (the Z-up camera world).
+    //   • `ImageTo3DControls` grows `guideMesh: ImageTo3DGuideMeshSupport? {frames, required}` (nil ⇒
+    //     the surface refuses a guide mesh) and `outputFrames: Set<ImageTo3DFrame>` (the shared frames
+    //     the surface returns when `ImageTo3DRequest.frame` asks; TRELLIS.2: `[.yUpFront]`), declared so
+    //     a planner can chain producer → refiner before running either. `features` defaults to empty: a
+    //     guide-only refiner declares no camera features, and `declarationProblems` flags "nothing is
+    //     declared" only when there are no features, no guide mesh and no output frames (it also flags a
+    //     guide declaration with no frames, `.front` in either set, `.world` as a guide frame without
+    //     `.pose`, `.front`/`.world` in `outputFrames`, and frames the contract does not define).
+    //     `returns(_:)`. Codable by hand: pre-1.71 declarations decode, and a camera-only declaration
+    //     encodes without the new keys.
+    //   • ENGINE-ENFORCED before admission (`checkDeclaredControls`, through the one
+    //     `ImageTo3DControls.refusal(for:declared:)`): a guide mesh on a surface that declares none; a
+    //     guide mesh in a frame the refiner does not take (never re-oriented by guess); NO guide mesh on
+    //     a refiner that declares it `required` (refused here rather than failing inside `run()`); a
+    //     shared `frame` the surface does not declare in `outputFrames`. Any other frame is still "not
+    //     a frame this contract defines", now naming yUpFront among them.
+    //   • `ImageTo3DResponse.frame`: a surface that returned a shared frame reports it, so its mesh is
+    //     handed on as a guide in the frame it is actually in; a refiner reports its refined mesh's frame.
+    //   • `ImageTo3DContract.descriptor(…, controls:)` advertises `guideMesh` (kind `.mesh`, `required`
+    //     following the declaration, the accepted frames named) and the declared shared frames on `frame`.
+    //   • Not changed: default routing still ignores declarations (AB-T-0750) — a host chaining a
+    //     producer into a refiner routes each call with `package:`; a misrouted request is refused, not run.
+    //   Additive: every new field optional; pre-1.71 request, response and declaration JSON decode.
+    //     No new enum case anywhere (the guide support is not an `ImageTo3DCameraFeature`).
+    public static let current = SemanticVersion(major: 1, minor: 71, patch: 0)
 }

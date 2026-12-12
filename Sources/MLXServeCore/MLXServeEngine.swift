@@ -2557,6 +2557,9 @@ public actor MLXServeEngine {
         // returns the mesh in the object frame — a scene placing it lands it in the wrong spot. Nothing
         // in the GLB says so. A surface with no declaration refuses them and runs every other request
         // as before. The rule lives in MLXToolKit so a directly driven package refuses identically.
+        // The guide mesh (contract 1.71.0, AB-A-0403) rides the same rule: refused where undeclared or
+        // in a frame the refiner does not take (a refiner cannot recover a rotation), and a refiner
+        // that declares it required refuses a request without one — here, not inside run().
         if let reconstruction = request as? ImageTo3DRequest,
            let reason = ImageTo3DControls.refusal(for: reconstruction, declared: surface.imageTo3DControls) {
             throw PackageError.unsupportedRequestFeature("\(reason) [\(id)]")

@@ -20,6 +20,16 @@ import Foundation
 /// caller did not ask for — and nothing in the GLB says so. A surface that declares nothing refuses
 /// them and runs every other request exactly as before.
 ///
+/// **Guide mesh (contract 1.71.0, AB-A-0403).** A REFINER takes a rough mesh and returns a detailed
+/// one, guided by `image` (Direct3D-V3 first, refining a TRELLIS.2 mesh). `guideMesh` carries the rough
+/// mesh AND the frame it is in — rotation is the one thing a refiner cannot recover, so the frame is
+/// declared, never guessed. Declaration-gated like the cameras: a surface that does not declare
+/// `ImageTo3DControls.guideMesh` refuses one (an ignored guide mesh is a fresh mesh where the caller
+/// asked for a refinement), and a refiner that declares it `required` refuses a request without one,
+/// both before admission. A planner chains a producer into a refiner on a SHARED frame
+/// (`ImageTo3DFrame.yUpFront`): the producer declares it in `outputFrames` and is asked for it in
+/// `frame`; the refiner declares it in `guideMesh.frames`.
+///
 /// Canonical output is a `Mesh` artifact (GLB bytes), geometry + vertex color in V1.
 public struct ImageTo3DRequest: CapabilityRequest, Codable {
     public static var capability: Capability { .imageTo3D }
@@ -38,19 +48,26 @@ public struct ImageTo3DRequest: CapabilityRequest, Codable {
     public let cameras: [ImageTo3DCamera]?
     /// The frame the mesh comes back in (contract 1.64.0). Nil ⇒ `.front`, the package's own object
     /// frame — what every imageTo3D package returns. `.world` (the cameras' frame) needs every view
-    /// posed and is declaration-gated (`.worldFrame`).
+    /// posed and is declaration-gated (`.worldFrame`). A shared named frame (`.yUpFront`, contract
+    /// 1.71.0) is declaration-gated by `ImageTo3DControls.outputFrames`.
     public let frame: ImageTo3DFrame?
-    /// Package-only levers. Never the cameras or the frame (C5, contract 1.64.0).
+    /// The rough mesh a refiner refines, and the frame it is in (contract 1.71.0). Nil ⇒ none.
+    /// Declaration-gated (`ImageTo3DControls.guideMesh`): refused by a surface that does not declare
+    /// it, required by a refiner that declares it required.
+    public let guideMesh: ImageTo3DGuideMesh?
+    /// Package-only levers. Never the cameras, the frame or the guide mesh (C5, contracts 1.64.0 /
+    /// 1.71.0).
     public let metaData: MetaData
 
     public init(image: Image, additionalViews: [Image]? = nil, mode: Mode? = nil,
                 cameras: [ImageTo3DCamera]? = nil, frame: ImageTo3DFrame? = nil,
-                metaData: MetaData = [:]) {
+                guideMesh: ImageTo3DGuideMesh? = nil, metaData: MetaData = [:]) {
         self.image = image
         self.additionalViews = additionalViews
         self.mode = mode
         self.cameras = cameras
         self.frame = frame
+        self.guideMesh = guideMesh
         self.metaData = metaData
     }
 
@@ -61,7 +78,8 @@ public struct ImageTo3DRequest: CapabilityRequest, Codable {
     public var isPosed: Bool { cameras?.contains { $0.cameraToWorld != nil } == true }
 
     /// What is malformed in the request's own shape, or nil. Independent of any declaration: the camera
-    /// count, each camera, posing all views or none, and `.world` without poses.
+    /// count, each camera, posing all views or none, `.world` without poses, and (1.71.0) an empty
+    /// guide mesh or one in a frame no guide mesh can be in.
     public var shapeProblem: String? {
         if let cameras {
             if cameras.count != viewCount {
@@ -81,7 +99,37 @@ public struct ImageTo3DRequest: CapabilityRequest, Codable {
             return "frame(\"world\") — the world frame is the cameras' frame; give cameraToWorld for "
                 + "every view, or ask for \"front\""
         }
+        if let guide = guideMesh {
+            if guide.mesh.data.isEmpty { return "guideMesh — the mesh has no bytes" }
+            if guide.frame == .front {
+                return "guideMesh.frame(\"front\") — \"front\" is each package's own object frame, so a "
+                    + "refiner cannot know its axes; give the mesh in a shared named frame (\"yUpFront\")"
+            }
+            if guide.frame == .world, !isPosed {
+                return "guideMesh.frame(\"world\") — the world frame is the cameras' frame; give "
+                    + "cameraToWorld for every view, or give the mesh in a shared named frame"
+            }
+        }
         return nil
+    }
+}
+
+/// The rough mesh a refiner refines (contract 1.71.0, AB-A-0403), with the frame it is in. Introduced
+/// for Direct3D-V3 refining a TRELLIS.2 mesh.
+///
+/// `frame` has no default on purpose: a refiner cannot recover a rotation, and a guide mesh fed in at
+/// the wrong yaw comes back with the front detail on both sides and no error (mlx-3d's Direct3D-V3
+/// oracle, D1). Name the frame the mesh is actually in — normally `.yUpFront`, the frame a producer was
+/// asked for and reported in `ImageTo3DResponse.frame`.
+public struct ImageTo3DGuideMesh: Sendable, Codable, Equatable {
+    /// The rough mesh (canonical `Mesh`, GLB bytes).
+    public let mesh: Mesh
+    /// The frame `mesh` is in. Never `.front` (a package-own frame), `.world` only with posed views.
+    public let frame: ImageTo3DFrame
+
+    public init(mesh: Mesh, frame: ImageTo3DFrame) {
+        self.mesh = mesh
+        self.frame = frame
     }
 }
 
@@ -155,6 +203,40 @@ public struct ImageTo3DFrame: RawRepresentable, Sendable, Codable, Equatable, Ha
     /// The cameras' world frame (the `ImageTo3DCamera` convention): the mesh placed where the posed
     /// views see it. Needs every view posed; needs `.worldFrame` declared.
     public static let world: ImageTo3DFrame = "world"
+    /// A SHARED object frame (contract 1.71.0, AB-A-0403): the glTF convention — Y up, right-handed,
+    /// the subject's front facing +Z (toward a viewer on +Z), so +X is the subject's left. Scale and
+    /// centre are UNSPECIFIED: a consumer normalises both. Defined by its axes alone, so a producer's
+    /// output and a refiner's input in this frame are the same frame whatever package made them. Not
+    /// the Z-up world of the `ImageTo3DCamera` convention. Declaration-gated: asked for in
+    /// `ImageTo3DRequest.frame` under `ImageTo3DControls.outputFrames`, taken as a guide mesh under
+    /// `ImageTo3DControls.guideMesh.frames`.
+    public static let yUpFront: ImageTo3DFrame = "yUpFront"
+
+    /// The shared named frames (contract 1.71.0): object frames defined by their axes, the same frame
+    /// whichever package produced or consumes the mesh. `.front` (package-own) and `.world` (the
+    /// cameras') are not among them.
+    public static let shared: Set<ImageTo3DFrame> = [.yUpFront]
+
+    /// Whether this is one of the `shared` frames.
+    public var isShared: Bool { Self.shared.contains(self) }
+}
+
+/// What an imageTo3D surface does with a guide mesh (contract 1.71.0, AB-A-0403), as
+/// `ImageTo3DControls.guideMesh`. Nil there ⇒ the surface refuses a guide mesh.
+public struct ImageTo3DGuideMeshSupport: Sendable, Codable, Equatable {
+    /// The frames this surface takes a guide mesh in (Direct3D-V3: `[.yUpFront]`). A guide mesh in any
+    /// other frame is refused before admission, never re-oriented by guess. Shared frames, or `.world`
+    /// on a surface that declares `.pose`.
+    public let frames: Set<ImageTo3DFrame>
+    /// The surface refines and needs a guide mesh: a request without one is refused before admission
+    /// rather than failing inside `run()`. False ⇒ the guide mesh is optional (a producer that can also
+    /// refine).
+    public let required: Bool
+
+    public init(frames: Set<ImageTo3DFrame>, required: Bool) {
+        self.frames = frames
+        self.required = required
+    }
 }
 
 /// The optional camera levers an imageTo3D surface honors (contract 1.64.0).
@@ -169,28 +251,95 @@ public enum ImageTo3DCameraFeature: String, Sendable, Codable, Hashable, CaseIte
     case cameraReport
 }
 
-/// What an imageTo3D surface does with cameras (contract 1.64.0, AB-A-0284), as
-/// `SurfaceControls.imageTo3D` (`ToolDescriptor.imageTo3DControls`). OPTIONAL: a surface with no
-/// declaration refuses `cameras` and a non-front `frame`, and runs every other request as before.
+/// What an imageTo3D surface does with cameras (contract 1.64.0, AB-A-0284), a guide mesh and shared
+/// output frames (contract 1.71.0, AB-A-0403), as `SurfaceControls.imageTo3D`
+/// (`ToolDescriptor.imageTo3DControls`). OPTIONAL: a surface with no declaration refuses `cameras`, a
+/// non-front `frame` and a `guideMesh`, and runs every other request as before.
 public struct ImageTo3DControls: Sendable, Codable, Equatable {
-    /// The camera levers this surface honors.
+    /// The camera levers this surface honors. Empty for a guide-only refiner (1.71.0).
     public let features: Set<ImageTo3DCameraFeature>
     /// The field-of-view range this surface takes, in degrees (Pixal3D: up to 120). Nil ⇒ the whole
     /// (0, 180) the contract allows. Engine-enforced.
     public let fovXDegreesRange: ClosedRange<Double>?
+    /// What this surface does with a guide mesh (contract 1.71.0). Nil ⇒ it refuses one.
+    public let guideMesh: ImageTo3DGuideMeshSupport?
+    /// The shared named frames this surface returns its mesh in when `ImageTo3DRequest.frame` asks
+    /// (contract 1.71.0; TRELLIS.2: `[.yUpFront]`). `.front` is always available and `.world` rides
+    /// `.worldFrame`, so neither belongs here. Declared so a planner can chain a producer into a
+    /// refiner before running either.
+    public let outputFrames: Set<ImageTo3DFrame>
 
-    public init(features: Set<ImageTo3DCameraFeature>, fovXDegreesRange: ClosedRange<Double>? = nil) {
+    public init(features: Set<ImageTo3DCameraFeature> = [], fovXDegreesRange: ClosedRange<Double>? = nil,
+                guideMesh: ImageTo3DGuideMeshSupport? = nil, outputFrames: Set<ImageTo3DFrame> = []) {
         self.features = features
         self.fovXDegreesRange = fovXDegreesRange
+        self.guideMesh = guideMesh
+        self.outputFrames = outputFrames
+    }
+
+    private enum CodingKeys: String, CodingKey { case features, fovXDegreesRange, guideMesh, outputFrames }
+
+    /// Pre-1.71 declarations decode: `guideMesh` and `outputFrames` are absent there.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        features = try container.decodeIfPresent(Set<ImageTo3DCameraFeature>.self, forKey: .features) ?? []
+        fovXDegreesRange = try container.decodeIfPresent(ClosedRange<Double>.self, forKey: .fovXDegreesRange)
+        guideMesh = try container.decodeIfPresent(ImageTo3DGuideMeshSupport.self, forKey: .guideMesh)
+        outputFrames = try container.decodeIfPresent(Set<ImageTo3DFrame>.self, forKey: .outputFrames) ?? []
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(features, forKey: .features)
+        try container.encodeIfPresent(fovXDegreesRange, forKey: .fovXDegreesRange)
+        try container.encodeIfPresent(guideMesh, forKey: .guideMesh)
+        if !outputFrames.isEmpty { try container.encode(outputFrames, forKey: .outputFrames) }
     }
 
     public func declares(_ feature: ImageTo3DCameraFeature) -> Bool { features.contains(feature) }
+
+    /// Whether a request may ask for `frame` on this surface: `.front` always, `.world` with
+    /// `.worldFrame`, a shared frame when it is in `outputFrames`.
+    public func returns(_ frame: ImageTo3DFrame) -> Bool {
+        if frame == .front { return true }
+        if frame == .world { return declares(.worldFrame) }
+        return outputFrames.contains(frame)
+    }
 
     /// Internal inconsistencies of the declaration. Empty for a coherent one. A package's manifest
     /// test asserts this is empty (the C11 "honest descriptor" expectation).
     public var declarationProblems: [String] {
         var problems: [String] = []
-        if features.isEmpty { problems.append("no camera features are declared") }
+        if features.isEmpty, guideMesh == nil, outputFrames.isEmpty {
+            problems.append("nothing is declared — no camera features, no guide mesh, no output frames")
+        }
+        if let guide = guideMesh {
+            if guide.frames.isEmpty {
+                problems.append("guideMesh declares no frames — name the frames a guide mesh may be in")
+            }
+            if guide.frames.contains(.front) {
+                problems.append("guideMesh.frames contains \"front\" — a package's own frame; a guide mesh "
+                    + "from another package cannot be in it")
+            }
+            if guide.frames.contains(.world), !declares(.pose) {
+                problems.append("guideMesh.frames contains \"world\" without pose — the world frame is the "
+                    + "cameras' frame")
+            }
+            let unknown = guide.frames.filter { $0 != .front && $0 != .world && !$0.isShared }
+            if !unknown.isEmpty {
+                problems.append("guideMesh.frames — not frames this contract defines: "
+                    + unknown.map(\.rawValue).sorted().joined(separator: ", "))
+            }
+        }
+        if outputFrames.contains(.front) || outputFrames.contains(.world) {
+            problems.append("outputFrames contains \"front\" or \"world\" — front is always returned and "
+                + "world rides the worldFrame feature; list shared frames only")
+        }
+        let unknownOutput = outputFrames.filter { $0 != .front && $0 != .world && !$0.isShared }
+        if !unknownOutput.isEmpty {
+            problems.append("outputFrames — not frames this contract defines: "
+                + unknownOutput.map(\.rawValue).sorted().joined(separator: ", "))
+        }
         if declares(.worldFrame), !declares(.pose) {
             problems.append("worldFrame is declared without pose — the world frame is the cameras' frame")
         }
@@ -237,9 +386,37 @@ public struct ImageTo3DControls: Sendable, Codable, Equatable {
                         + "(ImageTo3DControls.features); ask for \"front\" and place the mesh yourself, "
                         + "or choose a package that declares worldFrame"
                 }
+            } else if frame.isShared {
+                if declared?.outputFrames.contains(frame) != true {
+                    return "frame(\"\(frame.rawValue)\") — this surface does not return that frame "
+                        + "(ImageTo3DControls.outputFrames); ask for \"front\", or choose a package that "
+                        + "declares it"
+                }
             } else {
-                return "frame(\"\(frame.rawValue)\") — not a frame this contract defines (front / world)"
+                return "frame(\"\(frame.rawValue)\") — not a frame this contract defines "
+                    + "(front / world / \(ImageTo3DFrame.shared.map(\.rawValue).sorted().joined(separator: " / ")))"
             }
+        }
+        // The guide mesh (contract 1.71.0, AB-A-0403): refused where not declared (a producer would
+        // ignore it and invent a fresh mesh), refused in a frame the refiner does not take (a refiner
+        // cannot recover a rotation), and required where declared required.
+        let guideSupport = declared?.guideMesh
+        if let guide = request.guideMesh {
+            guard let guideSupport else {
+                return "guideMesh — this surface refines no guide mesh (ImageTo3DControls.guideMesh); "
+                    + "drop it, or choose a refiner that declares one"
+            }
+            if !guideSupport.frames.contains(guide.frame) {
+                let accepted = guideSupport.frames.map { "\"\($0.rawValue)\"" }.sorted().joined(separator: ", ")
+                return "guideMesh.frame(\"\(guide.frame.rawValue)\") — this surface takes a guide mesh in "
+                    + "\(accepted) (ImageTo3DControls.guideMesh.frames); give the mesh in one of those — "
+                    + "ask its producer for that frame — never re-oriented by guess"
+            }
+        } else if guideSupport?.required == true {
+            let accepted = (guideSupport?.frames ?? []).map { "\"\($0.rawValue)\"" }.sorted()
+                .joined(separator: ", ")
+            return "guideMesh — this surface refines a guide mesh and requires one "
+                + "(ImageTo3DControls.guideMesh.required); give the rough mesh in \(accepted)"
         }
         return nil
     }
@@ -251,12 +428,17 @@ public struct ImageTo3DControls: Sendable, Codable, Equatable {
 /// expressed in the RETURNED mesh's frame (render the mesh through it and it lines up with the input
 /// image), present where the surface declares `.cameraReport`; `frame` is the frame the mesh is in.
 /// Both nil = not reported (every pre-1.64 package). Pre-1.64 JSON decodes.
+///
+/// Since 1.71.0 (AB-A-0403) a surface that returns a shared frame (`.yUpFront`) reports it here — so a
+/// mesh handed on as a guide mesh carries the frame it is actually in — and a refiner reports the
+/// frame its refined mesh is in.
 public struct ImageTo3DResponse: CapabilityResponse, Codable {
     public let mesh: Mesh
     /// View 0's camera in the returned mesh's frame (`fovXDegrees` and `cameraToWorld` both set when
     /// reported). Nil = not reported.
     public let camera: ImageTo3DCamera?
-    /// The frame `mesh` is in. Nil = not reported (read: `.front`).
+    /// The frame `mesh` is in. Nil = not reported (read: `.front`). A surface that returned a shared
+    /// frame always reports it (1.71.0).
     public let frame: ImageTo3DFrame?
 
     public init(mesh: Mesh, camera: ImageTo3DCamera? = nil, frame: ImageTo3DFrame? = nil) {
@@ -275,8 +457,10 @@ public enum ImageTo3DContract {
     public static let res1024: Mode = "res1024"   // balanced
     public static let res1536: Mode = "res1536"   // highest detail
 
-    /// The descriptor. `controls` (contract 1.64.0) declares the camera levers; only declared ones are
-    /// advertised (`cameras`, `frame`), so a planner is never handed a knob the engine would refuse.
+    /// The descriptor. `controls` (contract 1.64.0) declares the camera levers, and since 1.71.0 the
+    /// guide mesh and the shared output frames; only declared ones are advertised (`cameras`, `frame`,
+    /// `guideMesh`), so a planner is never handed a knob the engine would refuse. A required guide mesh
+    /// is advertised as a required parameter.
     public static func descriptor(name: String, summary: String, modes: [Mode] = [],
                                   controls: ImageTo3DControls? = nil) -> ToolDescriptor {
         var parameters = [
@@ -300,10 +484,23 @@ public enum ImageTo3DContract {
                 summary: "One camera per view, aligned with [image] + additionalViews: {"
                     + fields.joined(separator: ", ") + "}. Pose every view or none."))
         }
-        if let controls, controls.declares(.worldFrame) {
+        if let controls, controls.declares(.worldFrame) || !controls.outputFrames.isEmpty {
+            var choices = ["\"front\" (the package's own object frame, default)"]
+            if controls.declares(.worldFrame) { choices.append("\"world\" (the posed cameras' frame)") }
+            for frame in controls.outputFrames.sorted(by: { $0.rawValue < $1.rawValue }) {
+                choices.append("\"\(frame.rawValue)\"" + (frame == .yUpFront
+                    ? " (Y-up, right-handed, subject front toward +Z; scale and centre unspecified)" : ""))
+            }
             parameters.append(ParameterSchema(
                 name: "frame", kind: .string, required: false,
-                summary: "\"front\" (the object frame, default) or \"world\" (the posed cameras' frame)."))
+                summary: "The frame the mesh comes back in: " + choices.joined(separator: ", ") + "."))
+        }
+        if let guide = controls?.guideMesh {
+            let frames = guide.frames.map { "\"\($0.rawValue)\"" }.sorted().joined(separator: ", ")
+            parameters.append(ParameterSchema(
+                name: "guideMesh", kind: .mesh, required: guide.required,
+                summary: "The rough mesh to refine (GLB), guided by the image, with the frame it is in: "
+                    + "one of \(frames). Never re-oriented by guess."))
         }
         return ToolDescriptor(
             name: name,

@@ -2,7 +2,7 @@
 
 > ## Status — usable, evolving
 >
-> MLXEngine is **published and consumable**: tagged **v0.86.0** (capability contract **1.70.0**),
+> MLXEngine is **published and consumable**: tagged **v0.86.0** (capability contract **1.71.0**),
 > and already serving **72 published model packages** (89 tracked, incl. WIP + research — see
 > [the model registry](docs/model-registry.md)) that back **all 40 of the contract's capabilities**
 > except the newest, **image vectorize** (`imageVectorize`: a picture → an SVG document, flagged
@@ -16,7 +16,7 @@
 > **speech-to-text** (one-shot and **live**), text→image (with **native alpha**) /
 > text→video (image-, reference- and **audio-conditioned**, + image/video editing, with
 > **typed, engine-fetched adapters (LoRA)**), **layer
-> decomposition**, image→3D (with **posed cameras**), text embedding (dense +
+> decomposition**, image→3D (with **posed cameras** and **guide-mesh refinement**), text embedding (dense +
 > **late-interaction multi-vector**), audio separation / codec / polish,
 > sound effects, speech emotion, image quality / restore / upscale / colorize / inpaint /
 > relight, **defect detection**, matting & promptable segmentation, **locating things by phrase**, video upscale, frame
