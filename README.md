@@ -2,7 +2,7 @@
 
 > ## Status — usable, evolving
 >
-> MLXEngine is **published and consumable**: tagged **v0.86.0** (capability contract **1.71.0**),
+> MLXEngine is **published and consumable**: tagged **v0.87.0** (capability contract **1.71.0**),
 > and already serving **72 published model packages** (89 tracked, incl. WIP + research — see
 > [the model registry](docs/model-registry.md)) that back **all 40 of the contract's capabilities**
 > except the newest, **image vectorize** (`imageVectorize`: a picture → an SVG document, flagged
