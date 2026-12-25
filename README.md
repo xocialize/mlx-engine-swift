@@ -2,7 +2,7 @@
 
 > ## Status — usable, evolving
 >
-> MLXEngine is **published and consumable**: tagged **v0.87.0** (capability contract **1.72.0**),
+> MLXEngine is **published and consumable**: tagged **v0.88.0** (capability contract **1.72.0**),
 > and already serving **73 published model packages** (90 tracked, incl. WIP + research — see
 > [the model registry](docs/model-registry.md)) that back **all 41 of the contract's capabilities**
 > except the two newest, **motion capture** (`motionCapture`: a video of a person → a VRM Animation, for
