@@ -2,11 +2,12 @@
 
 > ## Status — usable, evolving
 >
-> MLXEngine is **published and consumable**: tagged **v0.87.0** (capability contract **1.71.0**),
+> MLXEngine is **published and consumable**: tagged **v0.87.0** (capability contract **1.72.0**),
 > and already serving **73 published model packages** (90 tracked, incl. WIP + research — see
-> [the model registry](docs/model-registry.md)) that back **all 40 of the contract's capabilities**
-> except the newest, **image vectorize** (`imageVectorize`: a picture → an SVG document, flagged
-> `wellFormed` / `truncated`; unlimited-svg-swift is in flight at mlx-think),
+> [the model registry](docs/model-registry.md)) that back **all 41 of the contract's capabilities**
+> except the two newest, **motion capture** (`motionCapture`: a video of a person → a VRM Animation, for
+> MES `motion.capture`; mlx-gemx-swift is in flight) and **image vectorize** (`imageVectorize`: a picture
+> → an SVG document, flagged `wellFormed` / `truncated`; unlimited-svg-swift is in flight at mlx-think),
 > with **image locate** (`imageLocate`: a picture and a phrase → typed boxes, for MES
 > `image.locate`; mlx-locate-swift v0.3.0), with **character parts** (`characterPart`: a picture or point cloud and a body → a rigged,
 > fitted part; hair first, HairDeck published),

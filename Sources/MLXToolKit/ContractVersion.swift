@@ -1845,5 +1845,34 @@ public enum ContractVersion {
     //     producer into a refiner routes each call with `package:`; a misrouted request is refused, not run.
     //   Additive: every new field optional; pre-1.71 request, response and declaration JSON decode.
     //     No new enum case anywhere (the guide support is not an `ImageTo3DCameraFeature`).
-    public static let current = SemanticVersion(major: 1, minor: 71, patch: 0)
+    // 1.72.0 (2026-12-25, additive): THE motionCapture CAPABILITY, closing AB-A-0439 (mlx-todo, the GEM-X
+    //   port; MES RFC 0016, the Motion profile, operator decision AB-D-0354). A video of a person → how
+    //   their body moves. The interim carrier was `videoAnalysis` with the prompt `motion.capture`: the
+    //   clip as base64 in `text`, the camera's angle in `metaData` (C5), and a refusal for every honest
+    //   question about a video on a host that registered it first.
+    //   • `Capability.motionCapture` → the new `CanonicalOutput.motion` (MotionCapture.swift).
+    //     `Motion {format: .vrma, data, fps, frames, bones}` is a new artifact (Artifacts.swift): a VRM
+    //     Animation, spooled like the others; `shapeProblem` reads the file's JSON (a VRM Animation, one
+    //     animation, exactly `bones`), never its keys.
+    //   • `MotionCaptureRequest {video, start?, end?, subject?, camera?, fieldOfViewDegrees?, mode?,
+    //     metaData}`. `MotionCaptureSubject {time?, x, y}` in shares of the upright picture (the
+    //     `ImageLocateBox` convention). `MotionCaptureCamera` is an open tag: `still`, `free`.
+    //     `shapeProblem`: a stretch that isn't one, a point outside the picture or the stretch, an angle
+    //     no lens has, anything past the end of a video that says how long it is.
+    //   • `MotionCaptureResponse {motion?, contacts?, span, camera, fieldOfViewDegrees?,
+    //     fieldOfViewAssumed, lost, severalPeople, cutFound}`. NOBODY FOUND IS AN ANSWER (`motion` nil),
+    //     never a thrown error or a made-up still person. `lost` are the gaps, in seconds of the video.
+    //     `MotionContacts {fps, frames, bones, still}`.
+    //   • `MotionCaptureControls {maxSeconds, cameras, subject, fieldOfView, fingers, contacts, worldPath,
+    //     cuts, deterministic}` as `SurfaceControls.motionCapture` (`motionCaptureControls`), REQUIRED.
+    //     `declarationProblems`, `effectiveCamera(for:)`, `refusal(for:)`; `responseProblems(_:for:)` is
+    //     the C2 check of a result. `MotionCaptureContract.descriptor(controls:)` advertises only what is
+    //     declared.
+    //   • Engine-enforced in `checkDeclaredControls` before admission: no declaration, a malformed
+    //     request, a stretch over `maxSeconds` (never cut), an undeclared camera, subject or field of
+    //     view. A length only the file knows is refused by the package.
+    //   • `motionCapture` IS in `CancellationConformance.longRunCapabilities` (~78 s for 60 s of video).
+    //   Additive. ⚠️ exhaustive switches over `Capability`, `CanonicalOutput` and `SurfaceControls` need
+    //     the new case (C12).
+    public static let current = SemanticVersion(major: 1, minor: 72, patch: 0)
 }

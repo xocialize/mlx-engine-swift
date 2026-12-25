@@ -185,6 +185,13 @@ final class CancellationCadenceConformanceTests: XCTestCase {
         XCTAssertFalse(CancellationConformance.longRunImplied(by: mockManifest(capability: .imageAnalysis)))
     }
 
+    /// Contract 1.72.0 (AB-A-0439): motion capture runs image models over every frame of a video, so its
+    /// provider declares a cadence.
+    func testMotionCaptureIsLongRun() {
+        XCTAssertTrue(CancellationConformance.longRunCapabilities.contains(.motionCapture))
+        XCTAssertTrue(CancellationConformance.longRunImplied(by: mockManifest(capability: .motionCapture)))
+    }
+
     func testLongRunPackageWithCadencePasses() {
         let report = CancellationConformance.checkCadence(
             manifest: mockManifest(capability: .textToVideo),

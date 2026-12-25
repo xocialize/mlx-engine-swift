@@ -151,6 +151,22 @@ failure *class* rather than the known mechanism — statistic drift, live `Dropo
 training-mode-sensitive not yet met — and is what would have caught BiRefNet without anyone knowing
 `BatchNorm` was the mechanism.
 
+**C2 / C5 on `motionCapture`** (added 2026-12-25, contract 1.72.0, AB-A-0439). A package that turns a
+video of a person into the motion of their body registers under `motionCapture`, not `videoAnalysis` with
+the clip in the answer text, nor `characterAnimation` (that returns pixels). The clip is
+`MotionCaptureResponse.motion`, a `Motion` (VRM Animation, `CanonicalOutput.motion`); the stretch, the
+person, the camera's behaviour and its angle are `start` / `end` / `subject` / `camera` /
+`fieldOfViewDegrees` — any of them in `metaData` fails C5. The surface is built with
+`MotionCaptureContract.descriptor(controls:)`; the declaration is required, and a manifest test asserts
+`declarationProblems` is empty. The engine refuses, before admission, a surface with no declaration, a
+malformed request, a stretch over `maxSeconds` (never cut), and a camera, subject or field of view the
+surface doesn't declare; a length that only the file knows is the package's to refuse. **Nobody found is
+a success with `motion` nil** — the package must not throw, nor make up a still person — and a person lost
+for part of the span is a success with `lost` set. C2 for a result is
+`MotionCaptureControls.responseProblems(_:for:)` empty. A bone the model doesn't read is left out of the
+file; `fingers` false means no finger bone at all. `motionCapture` is a long-run capability
+(`CancellationConformance.longRunCapabilities`), so the package declares a checkpoint cadence.
+
 **C2 / C5 on `imageVectorize`** (added 2026-12-01, contract 1.70.0, AB-A-0367). A package that draws
 a raster picture as an SVG document registers under `imageVectorize`, not `imageAnalysis` with the SVG
 in the answer text: the document is `ImageVectorizeResponse.svg` (`image/svg+xml`), and the cap, the

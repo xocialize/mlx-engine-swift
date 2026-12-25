@@ -186,6 +186,9 @@ public enum CancellationConformance {
         // Unlimited-SVG ran a network diagram to 30k tokens (~140 s at ~210 tok/s) (contract 1.70.0,
         // AB-A-0367). Unlike imageAnalysis, the generation is the long part.
         .imageVectorize,
+        // motionCapture runs image models over every frame of a video: GEM-X takes ~78 s for the 60 s
+        // it reads at most (contract 1.72.0, AB-A-0439).
+        .motionCapture,
     ]
 
     /// Declared transient peak at or above this implies a long run regardless of capability

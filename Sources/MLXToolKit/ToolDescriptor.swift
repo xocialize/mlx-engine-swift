@@ -215,6 +215,10 @@ public enum SurfaceControls: Sendable, Codable, Equatable {
     /// The token cap (and its default), sampling and seeding of an image-vectorize surface (contract
     /// 1.70.0, AB-A-0367). Required on every `imageVectorize` surface.
     case imageVectorize(ImageVectorizeControls)
+    /// The longest video a motion-capture surface reads, its cameras, and whether it follows a point,
+    /// takes a field of view, reads fingers and gives contacts (contract 1.72.0, AB-A-0439). Required
+    /// on every `motionCapture` surface.
+    case motionCapture(MotionCaptureControls)
 }
 
 /// Self-description a package publishes so the registry — and any out-of-process tool client, such
@@ -253,7 +257,7 @@ public struct ToolDescriptor: Sendable, Codable, Equatable {
     /// `audioSeparationControls`; since 1.61.0, `videoEditControls` / `videoUpscaleControls` /
     /// `frameInterpolateControls`; since 1.63.0, `characterPartControls`; since 1.64.0,
     /// `imageTo3DControls`; since 1.66.0, `imageLocateControls`; since 1.70.0,
-    /// `imageVectorizeControls`). Since 1.65.0, `TTSControls.timings`
+    /// `imageVectorizeControls`; since 1.72.0, `motionCaptureControls`). Since 1.65.0, `TTSControls.timings`
     /// declares word / phoneme timings.
     public let controls: SurfaceControls?
     /// The raw `Image` formats this surface reads AND returns in kind, beyond the png/jpeg every image
@@ -447,6 +451,14 @@ extension ToolDescriptor {
         return nil
     }
 
+    /// The `motionCapture` control declaration, or nil when this surface declares none (contract
+    /// 1.72.0). A `MotionCaptureRequest` is admitted only within it
+    /// (`MotionCaptureControls.refusal(for:)`).
+    public var motionCaptureControls: MotionCaptureControls? {
+        if case .motionCapture(let declared) = controls { return declared }
+        return nil
+    }
+
     /// Whether a declared controls block matches this surface's capability. `false` is a package
     /// bug: the block would describe a surface the descriptor does not name.
     public var controlsMatchCapability: Bool {
@@ -467,6 +479,7 @@ extension ToolDescriptor {
         case .imageTo3D: return capability == .imageTo3D
         case .imageLocate: return capability == .imageLocate
         case .imageVectorize: return capability == .imageVectorize
+        case .motionCapture: return capability == .motionCapture
         }
     }
 }

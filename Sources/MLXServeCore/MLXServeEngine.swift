@@ -2551,6 +2551,23 @@ public actor MLXServeEngine {
             }
         }
 
+        // motionCapture (contract 1.72.0, AB-A-0439): the declaration is required. A point on a surface
+        // that picks the person itself would follow somebody else, an ignored field of view puts the
+        // person at the wrong distance, and a video longer than the surface reads would come back as a
+        // clip of its beginning: each is refused, never ignored or cut. A video whose length only its
+        // file knows is the package's to refuse. Nobody found is the package's answer, not an error.
+        if let capture = request as? MotionCaptureRequest {
+            guard let declared = surface.motionCaptureControls else {
+                throw PackageError.unsupportedRequestFeature(
+                    "motionCapture — \(id) declares no MotionCaptureControls "
+                        + "(ToolDescriptor.motionCaptureControls); build the surface with "
+                        + "MotionCaptureContract.descriptor(controls:)")
+            }
+            if let reason = declared.refusal(for: capture) {
+                throw PackageError.unsupportedRequestFeature("\(reason) [\(id)]")
+            }
+        }
+
         // imageTo3D cameras and frame (contract 1.64.0, AB-A-0284): declaration-gated, unlike
         // `additionalViews`. An ignored field of view reconstructs the subject at the wrong scale and
         // depth, ignored poses back-project the views into the wrong places, and an ignored `.world`

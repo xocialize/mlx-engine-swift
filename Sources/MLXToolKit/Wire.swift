@@ -224,6 +224,7 @@ public enum CapabilityWire {
         case .characterPart: CharacterPartRequest.self
         case .imageLocate: ImageLocateRequest.self
         case .imageVectorize: ImageVectorizeRequest.self
+        case .motionCapture: MotionCaptureRequest.self
         }
     }
 
@@ -270,6 +271,7 @@ public enum CapabilityWire {
         case .characterPart: CharacterPartResponse.self
         case .imageLocate: ImageLocateResponse.self
         case .imageVectorize: ImageVectorizeResponse.self
+        case .motionCapture: MotionCaptureResponse.self
         }
     }
 

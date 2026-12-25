@@ -231,6 +231,20 @@ public enum Capability: String, Codable, Sendable, CaseIterable, Hashable {
     /// answers every imageAnalysis request with SVG. Distinct from `textToImage` / `imageEdit` — those
     /// return pixels.)
     case imageVectorize
+    /// **Motion capture** — a video of a person → how their body moves (`MotionCaptureResponse.motion`,
+    /// `CanonicalOutput.motion`): a clip over VRM's humanoid bones that a player puts on a character.
+    /// Optionally which stretch, which person, how the camera moved and its angle. Nobody found is an
+    /// answer (`motion` nil), and a person lost for part of the span is reported, never hidden. The
+    /// longest video, the cameras, whether it follows a point, reads fingers and gives contacts are a
+    /// PACKAGE DECLARATION (`MotionCaptureControls`, required). Contract 1.72.0; introduced for MES
+    /// `motion.capture` (RFC 0016) and `mlx-gemx-swift` (AB-A-0439).
+    ///
+    /// (Distinct from `videoAnalysis` — that answers a prompt in free text; a clip in that text is
+    /// untyped, and its levers ride `metaData` (C5). Distinct from `characterAnimation` — that takes a
+    /// driving video too, and returns PIXELS of a character moving like it; this returns the motion, for
+    /// any character. Distinct from `trackObject` — that says where a thing is in each frame, not how a
+    /// body turns.)
+    case motionCapture
 }
 
 /// The fixed output artifact kind for a capability. Not negotiable per package (C2).
@@ -252,6 +266,10 @@ public enum CanonicalOutput: String, Codable, Sendable {
     /// `imageTo3D`, `meshRig` and `characterPart`. Net-new artifact kind (all others are 2D image / video / audio / text / matte) —
     /// distinct from `.image`/`.video` so generic consumers don't treat geometry as a rendered frame.
     case mesh
+    /// A humanoid **motion** over time (`Motion`), serialized as a VRM Animation. The canonical output of
+    /// `motionCapture`. Its bytes are a GLB like a mesh's, and it has no surface: distinct from `.mesh` so
+    /// a consumer doesn't try to render it (contract 1.72.0).
+    case motion
 }
 
 extension Capability {
@@ -297,6 +315,7 @@ extension Capability {
         case .characterPart: return .mesh
         case .imageLocate: return .structuredText
         case .imageVectorize: return .structuredText
+        case .motionCapture: return .motion
         }
     }
 }

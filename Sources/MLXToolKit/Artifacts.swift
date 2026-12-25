@@ -180,6 +180,66 @@ public struct Video: Artifact, Sendable, Equatable {
     }
 }
 
+/// Canonical motion artifact (contract 1.72.0): how a humanoid's bones turn over time, as a clip a
+/// player puts on a character. `.vrma` is **VRM Animation 1.0**: a binary glTF with one animation over
+/// VRM's humanoid bones, Y up, in metres, a T-pose facing +Z at rest. The output of `motionCapture`.
+///
+/// Not a `Mesh`: both are GLB bytes, but a clip has no surface to render, and a `Mesh` has no time. A
+/// bone the model doesn't read is left out of `bones` and of the file, never held in a still pose.
+public struct Motion: Artifact, Sendable, Equatable {
+    public enum Format: String, Sendable, Codable { case vrma }
+    public let format: Format
+    public let data: Data
+    /// Key times per second, evenly spaced, and how many there are.
+    public let fps: Double
+    public let frames: Int
+    /// The bones that have a rotation track, by VRM 1.0's names.
+    public let bones: [String]
+
+    public init(format: Format = .vrma, data: Data, fps: Double, frames: Int, bones: [String]) {
+        self.format = format
+        self.data = data
+        self.fps = fps
+        self.frames = frames
+        self.bones = bones
+    }
+
+    /// `frames / fps`.
+    public var durationSeconds: Double { fps > 0 ? Double(frames) / fps : 0 }
+
+    /// Whether a VRM 1.0 bone name is a finger's.
+    public static func isFinger(_ bone: String) -> Bool {
+        ["Thumb", "Index", "Middle", "Ring", "Little"].contains { bone.contains($0) }
+    }
+
+    /// What is wrong with the artifact, or nil: facts that can't be true, or bytes that aren't a VRM
+    /// Animation with one animation and exactly `bones`. The keys themselves are not read.
+    public var shapeProblem: String? {
+        guard fps.isFinite, fps > 0, frames >= 2 else { return "a motion has \(frames) frames at \(fps) fps" }
+        guard let json = Self.glbJSON(data) else { return "the motion's bytes aren't a binary glTF" }
+        guard let vrma = (json["extensions"] as? [String: Any])?["VRMC_vrm_animation"] as? [String: Any],
+              let human = (vrma["humanoid"] as? [String: Any])?["humanBones"] as? [String: Any] else {
+            return "the motion's file isn't a VRM Animation (no VRMC_vrm_animation humanoid)"
+        }
+        guard (json["animations"] as? [Any])?.count == 1 else { return "the motion's file doesn't hold exactly one animation" }
+        guard Set(human.keys) == Set(bones), Set(bones).count == bones.count else {
+            return "the motion's file has \(human.count) bones, and `bones` lists \(bones.count), not the same ones"
+        }
+        return nil
+    }
+
+    /// The JSON chunk of a binary glTF, or nil when `data` isn't one.
+    static func glbJSON(_ data: Data) -> [String: Any]? {
+        let bytes = [UInt8](data.prefix(20))
+        guard bytes.count == 20, bytes.starts(with: Array("glTF".utf8)) else { return nil }
+        func word(_ i: Int) -> Int { (0..<4).reduce(0) { $0 | Int(bytes[i + $1]) << (8 * $1) } }
+        let length = word(12)
+        guard word(4) == 2, word(16) == 0x4E4F_534A, 20 + length <= data.count else { return nil }
+        let chunk = data.dropFirst(20).prefix(length)
+        return (try? JSONSerialization.jsonObject(with: Data(chunk))) as? [String: Any]
+    }
+}
+
 // MARK: - Codable (contract 1.57.0: `data` inline, or `file` through an `ArtifactSpool`)
 
 extension Audio: Codable {
@@ -269,6 +329,29 @@ extension Mesh: Codable {
         try c.encodeIfPresent(vertexCount, forKey: .vertexCount)
         try c.encodeIfPresent(faceCount, forKey: .faceCount)
         try c.encode(hasVertexColors, forKey: .hasVertexColors)
+    }
+}
+
+extension Motion: Codable {
+    private enum CodingKeys: String, CodingKey { case format, data, file, fps, frames, bones }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        format = try c.decode(Format.self, forKey: .format)
+        data = try ArtifactSpool.decodeBytes(c, data: .data, file: .file, decoder: decoder)
+        fps = try c.decode(Double.self, forKey: .fps)
+        frames = try c.decode(Int.self, forKey: .frames)
+        bones = try c.decode([String].self, forKey: .bones)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(format, forKey: .format)
+        try ArtifactSpool.encodeBytes(data, fileExtension: format.rawValue, &c,
+                                      data: .data, file: .file, encoder: encoder)
+        try c.encode(fps, forKey: .fps)
+        try c.encode(frames, forKey: .frames)
+        try c.encode(bones, forKey: .bones)
     }
 }
 
